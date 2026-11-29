@@ -1,0 +1,18 @@
+[Unit]
+Description=SX1255 seven-channel MMDVM stack (4x DMR, 2x M17, 1x FM)
+Documentation=file:///usr/src/SoapySX-M17-HAT/docs/SEVEN_CHANNEL.md
+# Transmits on the configured frequencies: only starts once the station
+# configuration exists, and is not enabled by default.
+ConditionPathExists=/usr/src/SoapySX-M17-HAT/config/site.ini
+After=network-online.target sound.target mosquitto.service
+Wants=network-online.target mosquitto.service
+
+[Service]
+Type=simple
+ExecStart=/usr/src/SoapySX-M17-HAT/tools/run-seven-channel.py
+KillMode=mixed
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

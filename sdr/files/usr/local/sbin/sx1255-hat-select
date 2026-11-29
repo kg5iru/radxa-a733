@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+#
+# Select which SX1255 HAT device-tree overlay the Radxa Cubie A7Z boots with.
+#
+#   sx1255-hat-select [--no-update] PROFILE
+#   sx1255-hat-select status
+#   sx1255-hat-select --install-overlays DIR
+#
+# Profiles:
+#   sxceiver        Original SXceiver, hardware 1.1 or later
+#   sxceiver-v1.0   Original SXceiver 1.0, Z32IT LittlePA/BigPA
+#                   (SX1255-Tetra-TMO-HS-HAT); alias: z32it
+#   m17             M17 Project SX1255 HAT
+#   none            No SX1255 overlay
+#
+# Overlays live in the u-boot-menu overlay directory (normally /boot/dtbo),
+# where rsetup keeps third-party overlays. A disabled overlay has the
+# suffix .dtbo.disabled, as in rsetup.
+
+set -euo pipefail
+
+OVERLAYS=(sx1255_cubie_a7z sx1255_v1_0_cubie_a7z sx1255_m17_cubie_a7z)
+
+overlay_dir() {
+	local U_BOOT_FDT_OVERLAYS_DIR=""
+	if [[ -r /etc/default/u-boot ]]; then
+		# shellcheck disable=SC1091
+		U_BOOT_FDT_OVERLAYS_DIR="$(set +u; . /etc/default/u-boot; echo "${U_BOOT_FDT_OVERLAYS_DIR:-}")"
+	fi
+	if [[ -z "$U_BOOT_FDT_OVERLAYS_DIR" ]] && command -v u-boot-update >/dev/null; then
+		eval "$(grep "^U_BOOT_FDT_OVERLAYS_DIR" "$(command -v u-boot-update)" || true)"
+	fi
+	echo "${U_BOOT_FDT_OVERLAYS_DIR:-/boot/dtbo}"
+}
+
+profile_overlay() {
+	case "$1" in
+	sxceiver) echo sx1255_cubie_a7z ;;
+	sxceiver-v1.0 | sxceiver-v1_0 | z32it | littlepa | bigpa) echo sx1255_v1_0_cubie_a7z ;;
+	m17) echo sx1255_m17_cubie_a7z ;;
+	none) echo "" ;;
+	*) return 1 ;;
+	esac
+}
+
+usage() {
+	sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+DIR="$(overlay_dir)"
+UPDATE=true
+
+case "${1:-}" in
+--install-overlays)
+	src="${2:?overlay build directory}"
+	mkdir -p "$DIR"
+	for o in "${OVERLAYS[@]}"; do
+		if [[ -f "$DIR/$o.dtbo" ]]; then
+			# Keep an enabled overlay enabled when updating it.
+			install -m 0644 "$src/$o.dtbo" "$DIR/$o.dtbo"
+		else
+			install -m 0644 "$src/$o.dtbo" "$DIR/$o.dtbo.disabled"
+		fi
+	done
+	exit 0
+	;;
+status)
+	found=false
+	for o in "${OVERLAYS[@]}"; do
+		if [[ -f "$DIR/$o.dtbo" ]]; then
+			echo "enabled at next boot: $o"
+			found=true
+		fi
+	done
+	$found || echo "enabled at next boot: none"
+	if [[ -d /proc/device-tree/sx1255-hat-wiring ]]; then
+		echo "running with board: $(tr -d '\0' < /proc/device-tree/sx1255-hat-wiring/board)"
+	else
+		echo "running with board: none"
+	fi
+	exit 0
+	;;
+--no-update)
+	UPDATE=false
+	shift
+	;;
+"" | -h | --help)
+	usage
+	exit 0
+	;;
+esac
+
+if ! target="$(profile_overlay "${1:-}")"; then
+	echo "Unknown profile '${1:-}'." >&2
+	usage >&2
+	exit 2
+fi
+
+if ((EUID != 0)); then
+	echo "Run as root (sudo)." >&2
+	exit 1
+fi
+
+for o in "${OVERLAYS[@]}"; do
+	if [[ -f "$DIR/$o.dtbo" ]]; then
+		mv -f "$DIR/$o.dtbo" "$DIR/$o.dtbo.disabled"
+	fi
+done
+
+if [[ -n "$target" ]]; then
+	if [[ ! -f "$DIR/$target.dtbo.disabled" ]]; then
+		echo "$DIR/$target.dtbo.disabled is missing; rerun install-sdr-stack.sh." >&2
+		exit 1
+	fi
+	mv -f "$DIR/$target.dtbo.disabled" "$DIR/$target.dtbo"
+fi
+
+if $UPDATE && command -v u-boot-update >/dev/null; then
+	u-boot-update
+fi
+
+echo "SX1255 HAT overlay: ${target:-none}. Reboot to apply."
