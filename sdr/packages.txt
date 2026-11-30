@@ -1,0 +1,30 @@
+# Debian trixie packages added to the image for the SX1255/MMDVM stack.
+# Build tools stay installed so the stack can be rebuilt on the board.
+
+# Build
+build-essential
+cmake
+git
+device-tree-compiler
+pkg-config
+
+# SoapySDR and the SX1255 driver
+libsoapysdr-dev
+soapysdr-tools
+python3-soapysdr
+libasound2-dev
+alsa-utils
+libgpiod-dev
+gpiod
+
+# MMDVM-Multi, MMDVM-IQ, MMDVM-Host and MMDVM-Display
+libliquid-dev
+libmosquitto-dev
+nlohmann-json3-dev
+mosquitto
+mosquitto-clients
+
+# Supervisor and measurement tools
+python3
+python3-numpy
+less

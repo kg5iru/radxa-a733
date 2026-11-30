@@ -1,0 +1,149 @@
+# Radxa Cubie A7Z image with the SX1255 HAT / MMDVM stack built in.
+#
+# Same rsdk build as build.yaml, plus sdr/rsdk-customize.py, which adds the
+# packages and a customize hook that builds SoapySX, MMDVM-Multi, MMDVM-IQ,
+# MMDVM-Host and MMDVM-Display inside the new rootfs and enables the
+# selected HAT overlay. Kept separate from build.yaml and test.yaml because
+# rsdk regenerates those.
+name: "Build SDR image"
+
+"on":
+  workflow_dispatch:
+    inputs:
+      hat:
+        description: "SX1255 HAT overlay enabled in the image"
+        type: choice
+        default: "sxceiver-v1.0"
+        options:
+          - "sxceiver-v1.0"
+          - "sxceiver"
+          - "m17"
+          - "none"
+      edition:
+        description: "rsdk edition"
+        type: choice
+        default: "cli"
+        options:
+          - "cli"
+          - "kde"
+      soapysx_m17_hat_ref:
+        description: "SoapySX-M17-HAT branch, tag or commit"
+        default: "main"
+      mmdvm_display_ref:
+        description: "MMDVM-Display branch, tag or commit"
+        default: "m17-integration"
+      rsdk_ref:
+        description: "RadxaOS-SDK/rsdk branch, tag or commit"
+        default: "main"
+      release:
+        description: "Publish the image as a pre-release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: "write"
+
+env:
+  PRODUCT: "radxa-a733"
+  SUITE: "trixie"
+
+jobs:
+  build:
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 360
+    steps:
+      # rsdk must be the workspace root for its devcontainer, so this
+      # repository and the SDR sources are checked out below it.
+      - name: "Checkout rsdk"
+        uses: "actions/checkout@v7"
+        with:
+          repository: "RadxaOS-SDK/rsdk"
+          ref: "${{ inputs.rsdk_ref }}"
+          submodules: "recursive"
+
+      - name: "Checkout this repository"
+        uses: "actions/checkout@v7"
+        with:
+          path: "radxa-a733"
+
+      - name: "Checkout SoapySX-M17-HAT"
+        uses: "actions/checkout@v7"
+        with:
+          repository: "kg5iru/SoapySX-M17-HAT"
+          ref: "${{ inputs.soapysx_m17_hat_ref }}"
+          submodules: "recursive"
+          fetch-depth: 0
+          path: "sdr-src/SoapySX-M17-HAT"
+
+      - name: "Checkout MMDVM-Display"
+        uses: "actions/checkout@v7"
+        with:
+          repository: "kg5iru/MMDVM-Display"
+          ref: "${{ inputs.mmdvm_display_ref }}"
+          fetch-depth: 0
+          path: "sdr-src/MMDVM-Display"
+
+      - name: "Add the SDR stack to rsdk"
+        run: |
+          python3 radxa-a733/sdr/rsdk-customize.py \
+            --rsdk . --sdr radxa-a733/sdr --sources sdr-src --hat "${{ inputs.hat }}"
+          # Keep the devcontainer build context small.
+          rm -rf sdr-src radxa-a733/.git
+
+      - name: "Enable KVM group perms"
+        run: |
+          if [[ -c /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: "Set up QEMU emulation"
+        uses: "docker/setup-qemu-action@v4"
+        with:
+          image: "tonistiigi/binfmt:latest"
+
+      - name: "Build image"
+        uses: "devcontainers/ci@v0.3"
+        with:
+          push: "never"
+          runCmd: |
+            set -euo pipefail
+            src/bin/rsdk setup
+            src/bin/rsdk shell rsdk build --sector-size 512 --image-name output_512.img \
+              "${{ env.PRODUCT }}" "${{ env.SUITE }}" "${{ inputs.edition }}"
+
+      - name: "Prepare outputs"
+        id: "prep"
+        run: |
+          cd out/${{ env.PRODUCT }}*
+          sudo chown -R "$USER:$(id -gn)" .
+          NAME="${{ env.PRODUCT }}_${{ env.SUITE }}_${{ inputs.edition }}_sdr-${{ inputs.hat }}_r${{ github.run_number }}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          mv output_512.img "$NAME.img"
+          [[ -f seed.tar.xz ]] && mv seed.tar.xz "$NAME.seed.tar.xz"
+          xz -vT 0 "$NAME.img"
+          sha512sum "$NAME".* | tee "$NAME.sha512sum"
+          echo "dir=$PWD" >> "$GITHUB_OUTPUT"
+
+      - name: "Upload image"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "${{ steps.prep.outputs.name }}"
+          path: |
+            ${{ steps.prep.outputs.dir }}/*.img.xz
+            ${{ steps.prep.outputs.dir }}/*.sha512sum
+          compression-level: 0
+
+      - name: "Publish pre-release"
+        if: "inputs.release"
+        uses: "softprops/action-gh-release@v3"
+        with:
+          tag_name: "sdr-r${{ github.run_number }}"
+          name: "SDR r${{ github.run_number }} (${{ inputs.hat }}, ${{ inputs.edition }})"
+          target_commitish: "${{ github.sha }}"
+          prerelease: true
+          body_path: "radxa-a733/sdr/README.md"
+          files: |
+            ${{ steps.prep.outputs.dir }}/*.img.xz
+            ${{ steps.prep.outputs.dir }}/*.sha512sum
