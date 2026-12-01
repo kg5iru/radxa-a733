@@ -30,7 +30,7 @@ Default source revisions are in [`sources.env`](sources.env).
 
 ```sh
 git clone https://github.com/kg5iru/radxa-a733.git
-sudo radxa-a733/sdr/install-sdr-stack.sh --hat sxceiver-v1.0
+sudo radxa-a733/sdr/install-sdr-stack.sh --hat m17
 sudo reboot
 ```
 
@@ -38,9 +38,9 @@ sudo reboot
 
 | Profile | HAT |
 | --- | --- |
+| `m17` (default) | M17 Project SX1255 HAT |
 | `sxceiver-v1.0` | Original SXceiver 1.0, Z32IT LittlePA/BigPA (SX1255-Tetra-TMO-HS-HAT) |
 | `sxceiver` | Original SXceiver, hardware 1.1 or later |
-| `m17` | M17 Project SX1255 HAT |
 | `none` | No HAT overlay |
 
 ```sh
@@ -53,6 +53,15 @@ Pin mapping and verification steps are in
 [Radxa Cubie A7Z](https://github.com/kg5iru/SoapySX-M17-HAT/blob/main/docs/RADXA_CUBIE_A7Z.md).
 
 ## First boot
+
+Check the SX1255 register interface first (stop any MMDVM services):
+
+```sh
+sudo sx1255-spi-check
+```
+
+It resets the SX1255, reads its version register and writes and reads
+back a test pattern. Then:
 
 ```sh
 aplay -l | grep SX1255

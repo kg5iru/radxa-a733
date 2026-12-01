@@ -13,11 +13,11 @@ name: "Build SDR image"
       hat:
         description: "SX1255 HAT overlay enabled in the image"
         type: choice
-        default: "sxceiver-v1.0"
+        default: "m17"
         options:
+          - "m17"
           - "sxceiver-v1.0"
           - "sxceiver"
-          - "m17"
           - "none"
       edition:
         description: "rsdk edition"
