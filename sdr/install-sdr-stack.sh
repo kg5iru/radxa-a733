@@ -126,6 +126,9 @@ install -m 0755 "$SCRIPT_DIR/install-sdr-stack.sh" "$SHARE_DIR/"
 install -m 0644 "$SCRIPT_DIR/sources.env" "$SCRIPT_DIR/packages.txt" "$SHARE_DIR/"
 install -m 0755 "$SCRIPT_DIR/files/usr/local/sbin/sx1255-hat-select" /usr/local/sbin/
 install -m 0644 "$SCRIPT_DIR/files/etc/systemd/system/mmdvm-seven-channel.service" /etc/systemd/system/
+if [[ -x "$HAT_TREE/tools/sx1255-spi-check" ]]; then
+	ln -sf "$HAT_TREE/tools/sx1255-spi-check" /usr/local/sbin/sx1255-spi-check
+fi
 
 # Install the overlays disabled, then enable the selected one.
 sx1255-hat-select --install-overlays "$HAT_TREE/sxxcvr/dts/build"
