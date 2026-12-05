@@ -68,6 +68,31 @@ sudo systemctl enable --now mmdvm-seven-channel
 The service only starts once `config/site.ini` exists. Confirm band plan,
 licence, filtering and duplex isolation before transmitting.
 
+## Logs
+
+The image limits how much the station logs to the microSD card:
+
+| What | Limit | File |
+| --- | --- | --- |
+| systemd journal (stdout of every MMDVM program run as a unit) | 256 MB on disk, files up to 32 MB, kept 1 month, 1 GB always left free; flushed to the card every 5 minutes | `/etc/systemd/journald.conf.d/60-radxa-a733-sdr.conf` |
+| Supervisor logs, `/tmp/mmdvm-seven-channel/*.log` (RAM) | rotated at 8 MB, 4 kept, compressed | `/etc/logrotate.d/radxa-a733-sdr` |
+| Fixed-name log files in `/var/log/mmdvm` (`FileRotate=0`) | rotated daily or at 20 MB, 7 kept, compressed | `/etc/logrotate.d/radxa-a733-sdr` |
+| Dated log files in `/var/log/mmdvm` (`FileRotate=1`) | deleted after 14 days | `/etc/tmpfiles.d/radxa-a733-sdr.conf` |
+
+logrotate runs hourly (`/etc/systemd/system/logrotate.timer.d/radxa-a733-sdr.conf`)
+so the size limits apply within the hour. Mosquitto and other Debian
+packages keep their own logrotate rules.
+
+```sh
+journalctl --disk-usage
+journalctl -u mmdvm-seven-channel -f
+sudo logrotate --debug /etc/logrotate.d/radxa-a733-sdr   # dry run
+```
+
+Change a limit with your own drop-in, for example
+`/etc/systemd/journald.conf.d/90-local.conf` with `SystemMaxUse=1G`, then
+`sudo systemctl restart systemd-journald`.
+
 ## Update
 
 Follow *Update an existing installation* in the SoapySX-M17-HAT README, or

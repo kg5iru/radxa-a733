@@ -28,3 +28,6 @@ mosquitto-clients
 python3
 python3-numpy
 less
+
+# Log rotation (journald limits are a drop-in, no package needed)
+logrotate

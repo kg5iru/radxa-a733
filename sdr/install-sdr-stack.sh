@@ -140,11 +140,34 @@ elif command -v u-boot-update >/dev/null; then
 	u-boot-update
 fi
 
+log "Installing log limits and rotation"
+# journald caps, logrotate rules for MMDVM log files, an hourly logrotate
+# run, and age-based cleanup of dated MMDVM logs. See README.md.
+install -D -m 0644 "$SCRIPT_DIR/files/etc/systemd/journald.conf.d/60-radxa-a733-sdr.conf" \
+	/etc/systemd/journald.conf.d/60-radxa-a733-sdr.conf
+install -D -m 0644 "$SCRIPT_DIR/files/etc/logrotate.d/radxa-a733-sdr" /etc/logrotate.d/radxa-a733-sdr
+install -D -m 0644 "$SCRIPT_DIR/files/etc/systemd/system/logrotate.timer.d/radxa-a733-sdr.conf" \
+	/etc/systemd/system/logrotate.timer.d/radxa-a733-sdr.conf
+install -D -m 0644 "$SCRIPT_DIR/files/etc/tmpfiles.d/radxa-a733-sdr.conf" /etc/tmpfiles.d/radxa-a733-sdr.conf
+install -d -m 2755 /var/log/journal
+# On a running board apply them now; in the image build they apply at first boot.
+if [[ -d /run/systemd/system ]] && ! systemd-detect-virt --quiet --chroot; then
+	systemctl daemon-reload
+	systemctl restart systemd-journald
+	systemctl enable --now logrotate.timer systemd-tmpfiles-clean.timer
+else
+	systemctl enable logrotate.timer systemd-tmpfiles-clean.timer || true
+fi
+if command -v logrotate >/dev/null; then
+	logrotate --debug /etc/logrotate.d/radxa-a733-sdr >/dev/null
+fi
+
 log "Done"
 cat <<EOF
 SoapySX:        $(SoapySDRUtil --info 2>/dev/null | grep -o 'SXSupport[^ ]*' | head -1 || echo installed)
 Sources:        $HAT_TREE, $DISPLAY_TREE
 HAT overlay:    $(sx1255-hat-select status | head -1 | sed 's/.*: //') (change with: sudo sx1255-hat-select <profile>)
+Logs:           journal capped at 256 MB (journalctl --disk-usage), MMDVM log files rotated hourly
 
 Next: create $HAT_TREE/config/site.ini from site.example.ini, check it with
   $HAT_TREE/tools/run-seven-channel.py --check

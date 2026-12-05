@@ -1,0 +1,31 @@
+# Installed by radxa-a733 sdr/install-sdr-stack.sh.
+
+# Per-program output of the seven-channel supervisor
+# (SoapySX-M17-HAT tools/run-seven-channel.py, default --run-dir).
+# /tmp is a RAM disk on Debian trixie, so keep these small.
+/tmp/mmdvm-seven-channel/*.log {
+	hourly
+	maxsize 8M
+	rotate 4
+	compress
+	delaycompress
+	missingok
+	notifempty
+	copytruncate
+}
+
+# Program log files with a fixed name (FileRotate=0 in an MMDVMHost or
+# gateway [Log] section, FilePath=/var/log/mmdvm). Files the programs date
+# themselves (FileRotate=1, Name-YYYY-MM-DD.log) are not matched here; they
+# are removed after 14 days by /etc/tmpfiles.d/radxa-a733-sdr.conf.
+/var/log/mmdvm/*[!0-9].log {
+	daily
+	maxsize 20M
+	rotate 7
+	compress
+	delaycompress
+	missingok
+	notifempty
+	copytruncate
+	su root adm
+}
